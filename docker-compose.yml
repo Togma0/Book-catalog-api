@@ -1,0 +1,38 @@
+services:
+  api:
+    build: .
+    container_name: book-api
+    ports:
+      - "8080:8080"
+    environment:
+      - CONNECTION_STRING=Host=db;Port=5432;Database=books;Username=postgres;Password=1234
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - book-net
+
+  db:
+    image: postgres:16
+    container_name: book-db
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=1234
+      - POSTGRES_DB=books
+    volumes:
+      - book_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d books"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    networks:
+      - book-net
+
+networks:
+  book-net:
+
+volumes:
+  book_data:
