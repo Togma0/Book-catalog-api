@@ -1,5 +1,8 @@
+.env
 **/bin/
 **/obj/
 .vs/
-.env
+.idea/
 *.user
+*.suo
+.DS_Store

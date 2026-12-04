@@ -11,44 +11,60 @@ services:
       test: ["CMD-SHELL", "pg_isready -U app -d book_catalog"]
       interval: 5s
       timeout: 5s
-      retries: 15
+      retries: 20
+      start_period: 5s
     restart: unless-stopped
     networks: [book-network]
 
   catalog-service:
-    build: ./services/catalog-service
-    ports: ["8081:8080"]
+    build:
+      context: ./services/catalog-service
     environment:
       CONNECTION_STRING: Host=postgres;Port=5432;Database=book_catalog;Username=app;Password=${POSTGRES_PASSWORD:-local_dev_password}
-    depends_on: { postgres: { condition: service_healthy } }
+    ports:
+      - "8081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     networks: [book-network]
 
   member-service:
-    build: ./services/member-service
-    ports: ["8082:8080"]
+    build:
+      context: ./services/member-service
     environment:
       CONNECTION_STRING: Host=postgres;Port=5432;Database=book_catalog;Username=app;Password=${POSTGRES_PASSWORD:-local_dev_password}
-    depends_on: { postgres: { condition: service_healthy } }
+    ports:
+      - "8082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     networks: [book-network]
 
   loan-service:
-    build: ./services/loan-service
-    ports: ["8083:8080"]
+    build:
+      context: ./services/loan-service
     environment:
       CONNECTION_STRING: Host=postgres;Port=5432;Database=book_catalog;Username=app;Password=${POSTGRES_PASSWORD:-local_dev_password}
       CATALOG_URL: http://catalog-service:8080
       MEMBER_URL: http://member-service:8080
+    ports:
+      - "8083:8080"
     depends_on:
-      postgres: { condition: service_healthy }
-      catalog-service: { condition: service_started }
-      member-service: { condition: service_started }
+      postgres:
+        condition: service_healthy
+      catalog-service:
+        condition: service_started
+      member-service:
+        condition: service_started
     restart: unless-stopped
     networks: [book-network]
 
 networks:
   book-network:
     driver: bridge
+
 volumes:
   db_data:
+    name: book_catalog_db_data
