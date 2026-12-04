@@ -1,0 +1,225 @@
+{
+  "info": {
+    "name": "Book Catalog — демонстрация микросервисов",
+    "description": "Сквозной сценарий: health -> создать книгу -> создать читателя -> выдать книгу (Loan Service вызывает Catalog и Member) -> посмотреть -> вернуть. Запускайте запросы по порядку.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "catalogUrl",
+      "value": "http://localhost:18081"
+    },
+    {
+      "key": "memberUrl",
+      "value": "http://localhost:18082"
+    },
+    {
+      "key": "loanUrl",
+      "value": "http://localhost:18083"
+    },
+    {
+      "key": "bookId",
+      "value": ""
+    },
+    {
+      "key": "memberId",
+      "value": ""
+    },
+    {
+      "key": "loanId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "01 — Health checks",
+      "item": [
+        {
+          "name": "Catalog health",
+          "request": {
+            "method": "GET",
+            "url": "{{catalogUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Catalog is healthy', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Member health",
+          "request": {
+            "method": "GET",
+            "url": "{{memberUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Member is healthy', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Loan health",
+          "request": {
+            "method": "GET",
+            "url": "{{loanUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Loan is healthy', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 — Create book",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"title\":\"Postman Demo Book\",\"author\":\"Demo Author\",\"genre\":\"Architecture\",\"year\":2026}"
+        },
+        "url": "{{catalogUrl}}/books"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Book created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('bookId', body.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 — Create member",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"name\":\"Postman Demo Reader\",\"email\":\"postman-demo-{{$timestamp}}@example.test\"}"
+        },
+        "url": "{{memberUrl}}/members"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Member created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('memberId', body.id);"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 — Create loan (inter-service calls)",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\"bookId\": {{bookId}}, \"memberId\": {{memberId}}}"
+        },
+        "url": "{{loanUrl}}/loans"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Loan created', () => pm.response.to.have.status(201));",
+              "const body = pm.response.json();",
+              "pm.collectionVariables.set('loanId', body.id);",
+              "pm.test('Loan validated both dependent services', () => {",
+              "  pm.expect(body.validatedBy).to.include('catalog-service');",
+              "  pm.expect(body.validatedBy).to.include('member-service');",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 — List loans",
+      "request": {
+        "method": "GET",
+        "url": "{{loanUrl}}/loans"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Loans list returned', () => pm.response.to.have.status(200));"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 — Return loan",
+      "request": {
+        "method": "POST",
+        "url": "{{loanUrl}}/loans/{{loanId}}/return"
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Loan returned', () => pm.response.to.have.status(200));",
+              "pm.test('Status is returned', () => pm.expect(pm.response.json().status).to.eql('returned'));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

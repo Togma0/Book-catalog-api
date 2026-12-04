@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: book_catalog
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local_dev_password}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app -d book_catalog"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 5s
+    restart: unless-stopped
+    networks: [book-network]
+
+  catalog-service:
+    build:
+      context: ./services/catalog-service
+    environment:
+      CONNECTION_STRING: Host=postgres;Port=5432;Database=book_catalog;Username=app;Password=${POSTGRES_PASSWORD:-local_dev_password}
+    ports:
+      - "18081:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3; IFS= read -r -t 2 status <&3; case \"$$status\" in *'200 OK'*) exit 0;; *) exit 1;; esac"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks: [book-network]
+
+  member-service:
+    build:
+      context: ./services/member-service
+    environment:
+      CONNECTION_STRING: Host=postgres;Port=5432;Database=book_catalog;Username=app;Password=${POSTGRES_PASSWORD:-local_dev_password}
+    ports:
+      - "18082:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3; IFS= read -r -t 2 status <&3; case \"$$status\" in *'200 OK'*) exit 0;; *) exit 1;; esac"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks: [book-network]
+
+  loan-service:
+    build:
+      context: ./services/loan-service
+    environment:
+      CONNECTION_STRING: Host=postgres;Port=5432;Database=book_catalog;Username=app;Password=${POSTGRES_PASSWORD:-local_dev_password}
+      CATALOG_URL: http://catalog-service:8080
+      MEMBER_URL: http://member-service:8080
+    ports:
+      - "18083:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      catalog-service:
+        condition: service_healthy
+      member-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /health HTTP/1.0\\r\\n\\r\\n' >&3; IFS= read -r -t 2 status <&3; case \"$$status\" in *'200 OK'*) exit 0;; *) exit 1;; esac"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+    networks: [book-network]
+
+networks:
+  book-network:
+    driver: bridge
+
+volumes:
+  db_data:
+    name: book_catalog_db_data
