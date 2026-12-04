@@ -1,132 +1,124 @@
-# Book Catalog API
+# Book Catalog — микросервисная система
 
-Учебный REST API для каталога книг на .NET 9 (ASP.NET Core Minimal API), PostgreSQL и Docker Compose.
+Учебный проект каталога книг с тремя независимыми ASP.NET Core Minimal API сервисами и PostgreSQL 16. Каждый сервис имеет собственную папку, API и Dockerfile. Сервисы используют отдельные таблицы одной БД; сервис выдачи книг вызывает каталог и читателей по HTTP перед созданием выдачи.
 
-## Сущность Book
+## Состав системы
 
-- `id` — идентификатор, создаётся базой;
-- `title` — название книги (обязательно);
-- `author` — автор (обязательно);
-- `genre` — жанр;
-- `year` — год издания.
+| Сервис | Ответственность | Порт хоста | Основные маршруты |
+|---|---|---:|---|
+| `catalog-service` | CRUD/чтение каталога книг | 8081 | `GET /books`, `GET /books/{id}`, `POST /books`, `PUT /books/{id}`, `DELETE /books/{id}` |
+| `member-service` | Регистрация и поиск читателей | 8082 | `GET /members`, `GET /members/{id}`, `POST /members` |
+| `loan-service` | Создание и просмотр выдач | 8083 | `POST /loans`, `GET /loans` |
+| `postgres` | Хранение данных | внутренний 5432 | PostgreSQL 16 |
 
-При первом запуске создаётся таблица `books` и добавляются четыре демонстрационные книги, если таблица пуста.
+## Минимальный пользовательский сценарий
 
-## CRUD API
-
-| Метод | URL | Назначение |
-|---|---|---|
-| GET | `/health` | Проверка API и БД |
-| GET | `/books` | Список книг |
-| GET | `/books/{id}` | Одна книга |
-| POST | `/books` | Добавить книгу |
-| PUT | `/books/{id}` | Изменить книгу |
-| DELETE | `/books/{id}` | Удалить книгу |
-
-## Структура проекта
-
-```text
-BookCatalog/
-├── Program.cs
-├── BookCatalog.Api.csproj
-├── Dockerfile
-├── docker-compose.yml
-├── .dockerignore
-├── .gitignore
-├── README.md
-└── docs/
-```
+1. Получить список книг: `GET http://localhost:8081/books`.
+2. Получить читателя: `GET http://localhost:8082/members`.
+3. Создать выдачу: `POST http://localhost:8083/loans` с `bookId` и `memberId`.
+4. `loan-service` проверяет книгу через `catalog-service`, читателя через `member-service`, затем сохраняет выдачу в PostgreSQL.
+5. Проверить выдачу: `GET http://localhost:8083/loans`.
 
 ## Запуск
 
-Из папки проекта выполните:
+Требуется Docker Desktop (Windows/macOS) или Docker Engine + Compose plugin (Linux).
 
 ```bash
-docker compose up -d --build
+git clone <URL-ВАШЕГО-GITHUB-РЕПОЗИТОРИЯ>
+cd <ПАПКА-ПРОЕКТА>
+docker compose up --build -d
 docker compose ps
 ```
 
-Убедитесь, что `book-db` имеет статус `healthy`, а `book-api` запущен.
+Должны быть запущены четыре контейнера: `postgres`, `catalog-service`, `member-service`, `loan-service`. База использует именованный volume `db_data`. При первом запуске сервисы создают необходимые таблицы и по одному примеру книги/читателя.
 
-## Проверка запросов
-
-В PowerShell используйте `curl.exe`.
+Проверка доступности:
 
 ```bash
-curl.exe http://localhost:8080/health
-curl.exe http://localhost:8080/books
-curl.exe http://localhost:8080/books/1
-
-curl.exe -i -X POST http://localhost:8080/books -H "Content-Type: application/json" -d "{\"title\":\"Хоббит\",\"author\":\"Джон Толкин\",\"genre\":\"Фэнтези\",\"year\":1937}"
-
-curl.exe -i -X PUT http://localhost:8080/books/5 -H "Content-Type: application/json" -d "{\"title\":\"Хоббит\",\"author\":\"Джон Р. Р. Толкин\",\"genre\":\"Фэнтези\",\"year\":1937}"
-
-curl.exe -i -X DELETE http://localhost:8080/books/5
+curl http://localhost:8081/health
+curl http://localhost:8082/health
+curl http://localhost:8083/health
 ```
 
-ID новой книги смотри в ответе POST; обычно это 5 при первом запуске.
+## Примеры API (bash, macOS/Linux/Git Bash)
+
+```bash
+# Книги и читатели
+curl -i http://localhost:8081/books
+curl -i http://localhost:8082/members
+
+# Добавить книгу
+curl -i -X POST http://localhost:8081/books \
+  -H 'Content-Type: application/json' \
+  -d '{"title":"Хоббит","author":"Джон Толкин","genre":"Фэнтези","year":1937}'
+
+# Добавить читателя (email должен быть уникальным)
+curl -i -X POST http://localhost:8082/members \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"Анна Иванова","email":"anna@example.com"}'
+
+# Создать выдачу: подставьте реальные ID из ответов выше
+curl -i -X POST http://localhost:8083/loans \
+  -H 'Content-Type: application/json' \
+  -d '{"bookId":1,"memberId":1}'
+
+# Посмотреть сохранённые выдачи
+curl -i http://localhost:8083/loans
+```
+
+Для Windows PowerShell используйте `curl.exe` и экранирование JSON в соответствии с синтаксисом PowerShell.
 
 ## Проверка сохранения данных
 
-Добавьте книгу запросом POST, затем выполните:
+Создайте выдачу, затем выполните:
 
 ```bash
 docker compose down
 docker compose up -d
-curl.exe http://localhost:8080/books
+curl http://localhost:8083/loans
 ```
 
-Книга должна остаться в списке: данные хранятся в именованном томе `book_data`.
+Запись должна остаться, поскольку данные PostgreSQL хранятся в `db_data`. **Не используйте `docker compose down -v`**, если нужно сохранить данные: ключ `-v` удалит volume.
 
-Важно: `docker compose down -v` удаляет том и данные. Для обычной проверки используй `docker compose down` без `-v`.
-
-## Логи и результаты
+## Диагностика
 
 ```bash
 docker compose ps
-docker compose logs api
-docker compose logs db
+docker compose logs --tail=100 catalog-service
+docker compose logs --tail=100 member-service
+docker compose logs --tail=100 loan-service
+docker compose logs --tail=100 postgres
 ```
 
-Можно сохранить вывод команд в папку `docs`. Например:
+## Архитектура C4
 
-```powershell
-docker compose ps > docs/docker-ps.txt
-curl.exe http://localhost:8080/books > docs/api-response.txt
-docker compose logs api > docs/docker-logs.txt
+Редактируемая схема: `docs/architecture.drawio` (три страницы: Context, Container, Component). Экспорт основного контейнерного представления: `docs/architecture.png`. Коллекция запросов Postman: `postman/Book-Catalog.postman_collection.json`.
+
+## Структура репозитория
+
+```text
+services/
+  catalog-service/  # API + Dockerfile
+  member-service/   # API + Dockerfile
+  loan-service/     # API + Dockerfile
+scripts/smoke-test.sh
+postman/Book-Catalog.postman_collection.json
+docs/architecture.drawio
+docs/architecture.png
+docker-compose.yml
+README.md
 ```
 
-## Остановка
+## Материалы для защиты
+
+Сохраните фактический вывод команд в `docs/evidence/` после запуска у себя:
 
 ```bash
-docker compose down
+mkdir -p docs/evidence
+docker compose ps > docs/evidence/docker-compose-ps.txt
+curl -s http://localhost:8081/books > docs/evidence/books.json
+curl -s http://localhost:8082/members > docs/evidence/members.json
+curl -s http://localhost:8083/loans > docs/evidence/loans.json
 ```
 
-## Как устроен Docker Compose
-
-- `api` — наше .NET-приложение, собирается из Dockerfile;
-- `db` — контейнер PostgreSQL 16;
-- `CONNECTION_STRING` — строка подключения API к базе. `Host=db` — имя сервиса БД в сети Compose;
-- `depends_on` с `service_healthy` — API ждёт готовности PostgreSQL;
-- `book-net` — общая сеть двух сервисов;
-- `book_data` — именованный том для постоянного хранения данных PostgreSQL.
-
-## Вопросы для защиты
-
-**Какая тема проекта?**  
-Каталог книг. Основная сущность `Book` содержит название, автора, жанр и год издания.
-
-**Какие CRUD-операции реализованы?**  
-Create — POST, Read — GET, Update — PUT, Delete — DELETE.
-
-**Какие сервисы описаны в Compose?**  
-`api` — .NET API и `db` — PostgreSQL.
-
-**Почему API подключается к `Host=db`, а не localhost?**  
-Внутри Docker Compose сервисы обращаются друг к другу по имени сервиса в общей сети. `localhost` внутри API указывал бы на сам контейнер API.
-
-**Зачем нужен volume `book_data`?**  
-Он хранит файлы базы отдельно от контейнера, поэтому записи сохраняются после пересоздания контейнеров.
-
-**Как проверили сохранение?**  
-Добавили книгу, выполнили `docker compose down`, затем `docker compose up -d` и снова запросили GET `/books`.
+В текущем архиве эти доказательства намеренно не подменяются фиктивными логами: их нужно получить на машине, где работает Docker.
