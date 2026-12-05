@@ -22,6 +22,16 @@
 - Smoke-тест проверяет health endpoints, создание книги и читателя, межсервисную выдачу и возврат. Последний запуск завершился сообщением `Smoke test passed.`
 - Проверены Compose-конфигурация, сборка сервисов и доступность API; все три API и PostgreSQL показали состояние `healthy`.
 
+## Архитектура C4
+
+Редактируемая схема `docs/architecture.drawio` содержит все три уровня C4:
+
+- **Context:** библиотекарь, администратор, система BookShelf и реестры базовых образов.
+- **Container:** настольный клиент, три API-сервиса, PostgreSQL, Docker Compose и связи между ними.
+- **Component:** API, HTTP-проверки выдач, Npgsql и таблицы базы данных.
+
+Проверка состава схемы: `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\\scripts\\validate-context-diagram.ps1`.
+
 ## Компоненты
 
 | Компонент | Назначение | Адрес |
